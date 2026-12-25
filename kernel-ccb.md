@@ -75,6 +75,32 @@ Authoritative list: `enum rogue_fwif_kccb_cmd_type` in `pvr_rogue_fwif.h`. A com
 firmware does not implement must still be consumed and marked `CMD_EXECUTED`, so the host
 does not stall.
 
+### `MMUCACHE` and running jobs (answers Q48, D, O)
+
+The firmware executes `MMUCACHE` at once. It does not wait for the running jobs or pause them, it uses no register to
+stall memory requests, and it holds no flag back:
+
+1. `BCAST[0x3818] = 0x10`; poll `0x3820` bit 2 until 0.
+2. `BCAST[0x12A0] = flags & 0xF`; poll the same bits until 0.
+3. If flag bit 4 is set **and** the GPU units are powered: `BCAST[0x1348] = 1`; poll bit 0 until 0.
+4. MIPS write barrier, then invalidation of the firmware's own dynamic TLB entries and data
+   cache, because the tables of the firmware's memory context may have changed too.
+5. Write the sync value to `mmu_cache_sync_fw_addr`. If flag bit 26 is set, also write the return slot
+   and interrupt the host.
+
+There is no other step between `0x3818` and `0x12A0`.
+
+The flags of the command (`ROGUE_FWIF_MMUCACHEDATA_FLAGS_*`, **P**) are not the value of one register:
+
+| Flag bits | Meaning | Goes to |
+|---|---|---|
+| 0–3 | PT, PD, PC, TLB1 | the same bits of `BCAST[0x12A0]` |
+| 4 | TLB of the PM (`PMTLB`) | a separate pulse: `BCAST[0x1348] = 1` |
+
+**Measured (original).** Two compute jobs of about 1.9 s read 16 MiB at random, while the host created and freed
+buffers: **at least 1473 `MMUCACHE` commands were executed between the kick and the end of the jobs**, with no fault and all of the
+8192 output words right. So the running jobs need no protection.
+
 ### Commands the mainline host sends (answers Q26)
 
 The mainline driver (**P**, all of `drivers/gpu/drm/imagination/*.c`) only ever sends:

@@ -21,8 +21,97 @@ down the firmware or the host.
   `cr_poll_mask`, `cr_poll_count` and triggers HWR (HWR type `ROGUE_HWRTYPE_POLLFAILURE`).
   Trace HWR id 13 `HW poll … failed (reg:… val:…)`.
 - **Watchdogs:** the BG task checks the deadlines armed at each kick (see the per-DM
-  execution state in [scheduler](scheduler.md)). A DM that does not finish in time is a
-  lockup (or an overrun, `ROGUE_HWRTYPE_OVERRUN`).
+  execution state in [scheduler](scheduler.md)). A DM that does not finish in time is an
+  overrun (`ROGUE_HWRTYPE_OVERRUN`).
+- **Progress check:** separately from the deadline, a periodic check compares the DM's progress
+  registers and its USC slots. A DM in which nothing moves for several checks is a **lockup**,
+  long before `max_deadline_ms`. See [progress check](#progress-check-answers-q45).
+
+## Progress check (answers Q45)
+
+> **Provenance.** Unless marked otherwise: **D**, from the v1.1 image. *Measured* is **O**, at 307.2 MHz with Linux 7.4 and Mesa. *Modified*
+> means the original image with a single behaviour changed.
+
+The progress check is separate from `max_deadline_ms`. Both are evaluated by the same periodic check, first
+the deadline and then the progress.
+
+### Period and budget
+
+There is one timer per data master, armed at the kick and again after each check. The period is **31250 ticks** of
+`ROGUE_CR_TIMER`, i.e. 8 million core cycles: 13 ms at 614.4 MHz.
+
+- Each kick receives a budget of checks: **4**, or **16** for compute.
+- A check that sees progress sets the budget to 3, or 15 for compute.
+- A check that sees none takes 1 away.
+- At 0: if another data master is known to be progressing (bit 4 of `hwr_state_flags`), this one receives
+  one more check. Otherwise it is a **lockup**.
+
+**Measured (original, BXE at 307.2 MHz).** One tick is 256 core cycles.
+
+| What | Value |
+|---|---|
+| Time between two checks | 31322 to 31336 ticks, mean 31324, over 1149 intervals: 26.1 ms (13.05 ms at 614.4 MHz) |
+| Budget of compute | the first check leaves 15, then 14 after each check with progress, so 16 at the kick and 15 later |
+| Budget of geometry and fragment | the first check leaves 3, then 2, so 4 at the kick and 3 later |
+| Compute job in which nothing moves | lockup **533550 ticks** after the kick: 445 ms (222 ms at 614.4 MHz) |
+
+The stopped job was a work-group in which half of the invocations wait for a barrier that the others never reach. It was declared at the
+**17th** check, not at the 16th: the first two checks still saw progress, and 15 without progress followed. For the same reason
+a geometry or fragment should take about 5 checks, or 65 ms at 614.4 MHz (*calculated, not measured*).
+
+The check does nothing for a data master that is idle or stopped by the out-of-memory handling. While a
+shader breakpoint is active it only arms the timer again.
+
+### What is sampled
+
+On every core that runs the job. All registers are 64 bits wide:
+
+| Data master | Registers |
+|---|---|
+| Geometry | `0x40E0`, `0x4600` (selector `0x8000`), `0x5000`, `0x5020`, `0x5028`, `0x5030`, `0x5060` |
+| Fragment, transfer | `0x40D8`, `0x4600` (selector `0x8000`), `0x5038`, `0x5040`, `0x5048`, `0x5050`, `0x5058` (selector `0x83E0`), `0x5068` (selector `0x8238`) |
+| Compute | `0x40F8`, `0x4600` (selector `0x8000`) |
+
+A *selector* is a register that chooses which instance is read: write the index (0 here) to it by broadcast before the read.
+
+Public names (**P**, `pvr_rogue_cr_defs.h`). The other registers of the table have no name there:
+
+| Address | Name | Address | Name |
+|---|---|---|---|
+| `0x5000` | `ROGUE_CR_USC_UVS0_CHECKSUM` | `0x5048` | `ROGUE_CR_TFPU_PLANE0_CHECKSUM` |
+| `0x5020` | `ROGUE_CR_PPP_SIGNATURE` | `0x5050` | `ROGUE_CR_TFPU_PLANE1_CHECKSUM` |
+| `0x5028` | `ROGUE_CR_TE_SIGNATURE` | `0x5058` | `ROGUE_CR_PBE_CHECKSUM` |
+| `0x5030` | `ROGUE_CR_VCE_CHECKSUM` | `0x5060` | `ROGUE_CR_PDS_DOUTM_STM_SIGNATURE` |
+| `0x5038` | `ROGUE_CR_ISP_PDS_CHECKSUM` | `0x5068` | `ROGUE_CR_IFPU_ISP_CHECKSUM` |
+| `0x5040` | `ROGUE_CR_ISP_TPF_CHECKSUM` | `0x8238` | `ROGUE_CR_RASTERISATION_INDIRECT` |
+| | | `0x83E0` | `ROGUE_CR_PBE_INDIRECT` |
+
+"No progress" needs **all** of these to be unchanged since the previous check:
+
+1. the registers of the table;
+2. the number of USC slots that the data master occupies. `0x4178` and `0x4180` hold one nibble per
+   slot, for 32 slots, with 0 = geometry, 1 = fragment, 2 = compute;
+3. the state register of each of those slots: `0x41D8 + 8 * slot`. It is read several times in a row, and
+   a difference between two reads is progress.
+
+### Long shaders
+
+A shader that works changes its slot state, so it counts as progress, for as long as
+it runs. An endless loop does the same and goes to the **deadline**. A job in which nothing moves
+is caught by the **progress check**.
+
+**Measured (original, BXE):** an endless loop, in compute and in a fragment shader, passed every progress check and ended at the
+**30 s deadline** (36000000 ticks) with reset reason 3. The stopped compute job described above ended with reset reason 1.
+
+### What is reported
+
+| Case | `hwr_type` | Reset reason, culprit | Reset reason, others | Counter |
+|---|---|---|---|---|
+| Lockup | 0 (unknown failure), unless a page fault or a failed poll explains it | 1, guilty lockup | 2, innocent lockup | `hwr_dm_locked_up_count` |
+| Deadline | 1 (overrun) | 3, guilty overrunning | 4, innocent overrunning | `hwr_dm_overran_count` |
+
+If **several** data masters were running at a lockup, none can be blamed and **all** are reported as
+innocent (2). In a deadline the culprit is known, because it is the owner of the timer.
 
 ## Recovery flow
 
@@ -64,15 +153,17 @@ The complete ordered sequence run from the IRQ task once a lockup/fault is confi
    `FLUSH_INVAL_PENDING` clear), after a flush/invalidate via `ROGUE_CR_SLC_CTRL_FLUSH_INVAL`.
 3. **Disable partial renders** (`ROGUE_CR_PM_PARTIAL_RENDER_ENABLE = 0`).
 4. **Pulse `ROGUE_CR_SOFT_RESET`** through the **XPU broadcast** bank, then release it:
-   - assert: low word (`0x0100`) = `0x13FFFC1D`, high word (`0x0104`) = `0xFFEFFE00`;
-   - release: both words = 0.
+   - assert: low word (`0x0100`) = `0xF3FFFC1D`, high word (`0x0104`) = `0xFFEFFFF8`, then the
+     same with bit 34 set too, after the data cache is written back
+     ([details](#detailed-bus-quiesce-and-pmta-state-reset-during-hwr-answers-q29b-item-4-do));
+   - release: first `0x13FFFC1D`/`0xFFEFFE00`, then both words = 0.
 
    These bits reset the GPU data-master/pipeline units **but not the MIPS core or the MTS
    (Garten) wrapper**, so the firmware keeps running. With `LAYOUT_MARS` present the MIPS
    core sits in its own (MARS) power/reset domain, consistent with these bits not touching
-   it. The firmware does **not** use `ROGUE_CR_SOFT_RESET2` in recovery. (The larger
-   "assert-and-hold" value `0x13FFFC1D`/`0xFFEFFE00` differs from the full
-   power-on assert `0xF3FFFC1D`/`0xFFEFFFF8`, which is **not** used by HWR.)
+   it. The firmware does **not** use `ROGUE_CR_SOFT_RESET2` in recovery. (Earlier
+   versions of this spec gave `0x13FFFC1D`/`0xFFEFFE00` as the assert value. It is the first
+   write of the release.)
 5. **Re-initialise the GPU units** — re-run the whole GPU-units init (exec bases, SLC,
    unit defaults, event routing), i.e. section A of [boot-gpu-init](boot-gpu-init.md), and
    **rebuild the BIF page-catalogue slots** (`ROGUE_CR_BIF_CAT_BASE1..7`).
@@ -96,12 +187,14 @@ usable for subsequent renders. The full per-core reset and PM/TA state teardown 
 1. **Quiesce BIF/MMU/SLC before `SOFT_RESET`:**
    - stall BIF/MMU requests (`CR[0x1340] |= 1`), poll `CR[0x1350] & 0xFF == 0` and
      `CR[0x1338] & 0xFFFF == 0`;
-   - invalidate MMU caches (`0x1C`), issue a MIPS write barrier;
+   - invalidate the MMU caches (`BCAST[0x3818] = 0x10`, `BCAST[0x12A0] = 0x0C`, `BCAST[0x1348] = 1`,
+     each with its poll; corrected by Q51, earlier versions said `0x1C`), issue a MIPS write barrier;
    - poll `CR[0x03C8] & 0x20 == 0x20` and `CR[0x3898] & 0xFF == 0xFF` (SLC idle).
 2. **Two-stage `SOFT_RESET` assert and release:**
-   - assert `BCAST[0x0100] = 0x13FFFC1D`, `BCAST[0x0104] = 0xFFEFFE00`, flush D-cache +
-     write barrier;
-   - OR in `0x10610000` (low) and `0x00080004` (high), then release both words to `0`.
+   - assert `BCAST[0x0100] = 0xF3FFFC1D`, `BCAST[0x0104] = 0xFFEFFFF8`, and read both words back;
+   - write back the whole D-cache + write barrier;
+   - write `BCAST[0x0100] = 0xF3FFFC1D`, `BCAST[0x0104] = 0xFFEFFFFC` (the same value plus bit 34) and read `0x0100`;
+   - release: write `0x13FFFC1D`/`0xFFEFFE00`, read `0x0100`, then write `0` to both words.
 3. **Post-reset unit & cache cleanup:**
    - re-run GPU-units init ([boot-gpu-init](boot-gpu-init.md) section A);
    - unstall BIF/MMU (`CR[0x1340] &= ~1`);

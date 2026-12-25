@@ -57,7 +57,7 @@ role is **D** (firmware analysis) and/or **O** (observed).
 | `ROGUE_CR_BIF_PM_CAT_BASE_{VCE,TE,ALIST}{0,1}` | `0x1248`–`0x1280` | catalogues of the 2 PMs |
 | `ROGUE_CR_BIF_FAULT_BANK0_MMU_STATUS` | `0x12B0` | fault status per core (used to abort polls) |
 | `ROGUE_CR_BIF_CTRL_INVAL` | `0x12A0` | invalidation: b0 `PT`, b1 `PD`, b2 `PC`, b3 `TLB1` |
-| (no public name: PM TLB) | `0x1348` | PM TLB invalidation |
+| (no public name: PM TLB) | `0x1348` | PM TLB invalidation: write 1, poll b0 until 0. Bit 4 of the `MMUCACHE` flags selects this register and is never written to `0x12A0` |
 
 ## SLC (system level cache)
 
@@ -90,6 +90,8 @@ and [kick-compute-and-3d](kick-compute-and-3d.md).
 | (no public name: active dusts) | `0x0050` | `(1 << n) − 1` |
 | (no public name: pending XPU events) | `0x08F0` | multicore: events to process |
 | (no public name: CDM run / stream base) | `0x0478` / `0x0480` | CDM kick (also used for the firmware's own compute job, the `rf_cmd_addr` job) |
+| (no public name: sample position, 1 sample) | `0x0FA0` | one position, 8 bits (x low, y high, in 1/16 pixel). Written only at the init: `0x88`. See [sample positions](kick-compute-and-3d.md#sample-positions-answers-q52) |
+| (no public name: sample positions, 2 or more samples) | `0x0FA8`/`0x0FAC` | format of `PPP_MULTISAMPLECTL`, written by each render |
 | (no public name: PM page manage op / ack) | `0x02A0` / `0x02A8` | the trace calls it `PM_PAGE_MANAGEOP` / its ack |
 | (no public name: power monitor) | `0x17B0`, `0x6300`/`0x6330` | per-core energy counter |
 | (no public name: GPIO) | `0x0150` / `0x0158` / `0x0B90` | GPIO input / ack / event re-arm (see [observed-sequences](observed-sequences.md)) |

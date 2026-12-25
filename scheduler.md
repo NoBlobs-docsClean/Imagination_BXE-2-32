@@ -65,12 +65,44 @@ firmware asks the running context to **save its state** and yields the DM:
 - fragment → 3D store; compute → CDM store;
 - **geometry is not preempted** (observed: the higher-priority request waits for the TA to
   finish);
-- an **HCS** (Hard Context Switch) watchdog is armed. If the store does not complete in the
-  configured time, the firmware forces the switch.
+- the reference **never forces the switch**, however late the store is: it waits for the store to
+  complete ([below](#hard-context-switch-answers-q44)).
 
 Preemption only happens on DMs where the OS config flags enable context switching
 (`ROGUE_FWIF_INICFG_OS_CTXSWITCH_{FRAG,CDM,GEOM,TDM}_EN`). With the flags at 0 there is no
 context switch. Observed sequences in [observed-sequences](observed-sequences.md).
+
+### Hard context switch (answers Q44)
+
+> **Provenance.** Unless marked otherwise: **D**, from the v1.1 image. *Measured* is **O**, at 307.2 MHz with Linux 7.4 and Mesa. *Modified*
+> means the original image with a single behaviour changed.
+
+**The reference never forces a store, of any data master.** A preemption asks for the store and waits, for as long as it takes.
+
+**Measured (original, BXE).** With `ctx_switch` for geometry and fragment and an HCS deadline of **1 ms**, there were 17 preemptions.
+The trace reported "Hard Context Switching: 0" for all of them. Fragment stores took 0.9 to 51 ms. The one geometry store took
+**1293 ms**: the geometry went on, with 225 out-of-memory events, until it was finished, and it needed no resume. No HCS happened and every output was right.
+
+*Recommendation:* do not force a store. It costs the interrupted job, and a healthy TA store can take more than a second.
+Let it finish, with the normal deadline and the [progress check](hardware-recovery.md#progress-check-answers-q45) as the safety net.
+
+**`0x0430` reading 1 does not mean that the store of a TA is done.** The reference looks at it only *after* the `TA_FINISHED` event, then polls
+bit 0, and only then reads bit 1 (`NEED_RESUME`). Before that event the value means nothing.
+
+What this means for an implementation:
+
+1. **`hcs_deadline_ms` has no effect** in the reference, whatever its value. Ignoring it conforms.
+2. The reference never sends reset reason **5** (`ROGUE_CONTEXT_RESET_REASON_HARD_CONTEXT_SWITCH`).
+3. **If you do force a store**, a normal full recovery of the GPU is enough, also during a TA store. No extra step was needed, and
+   no abort or acknowledge of a TA store is known.
+
+   **Measured (modified: a store that takes more than 5 ms is forced).** In 2 of 2 runs the switch fired about 5 ms after the start of a TA store that had
+   not finished. The normal full recovery ended with no failed poll in about 0.4 ms, the next jobs ran, and later tests passed on the same
+   firmware. The host received reset reason 5. The interrupted job was **discarded**, so its image was wrong. A fragment store gave the same result.
+
+   So a hang at this point is not a property of the hardware. See [hardware-recovery](hardware-recovery.md) for the recovery itself.
+4. **`ROGUE_FWIF_INICFG_CTXSWITCH_PROFILE_*`** (bits 16–18), **`ROGUE_FWIF_INICFG_CTXSWITCH_MODE_RAND`** (bit 0) and
+   **`ROGUE_FWIF_INICFG_CTXSWITCH_SRESET_EN`** (bit 1) have no effect in the reference. All three can be ignored.
 
 ### Observed store and resume per DM (answers Q24, O)
 
@@ -267,7 +299,8 @@ store/resume trace events and no recovery. The registers were sampled every ~10 
      core *c* with bit *c* set in `fw_com_ctx_flags` (`c = 0` on BXE-2-32):
      - **`CR[0x04D8/0x04DC + c * 0x80000]`** = selected A/B resume state buffer address;
      - **`CR[0x04E0 + c * 0x80000]`** = `cmd_cdm.cdm_resume_pds1` (`cmd + 0x64`).
-   - Invalidate MMU caches (`BIF_CTRL_INVAL = 0x1C`).
+   - Invalidate the MMU caches: `BCAST[0x3818] = 0x10`, `BCAST[0x12A0] = 0x0C`, `BCAST[0x1348] = 1`,
+     each with its poll (corrected by Q51: earlier versions said `0x12A0 = 0x1C`).
    - Trigger **resume** (instead of `BCAST[0x0478] = 1`): write **`CR[0x0490 + c * 0x80000] = 1`**
      (`CDM_CONTEXT_RESUME_START`, `CR[0x0490] = 1` on BXE-2-32).
 

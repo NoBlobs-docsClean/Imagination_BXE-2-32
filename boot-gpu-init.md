@@ -89,7 +89,7 @@ where a poll is shown.
      | `BCAST[0x15A0]` .. `BCAST[0x15DC]` (16 × 32-bit words, stride 4) | `0` |
      | `BCAST[0x0C78]` | `0x88` |
      | `BCAST[0x0708]` | `1` |
-     | `BCAST[0x0FA0]` | `0x88` |
+     | `BCAST[0x0FA0]` | `0x88`: the sample position of every job with one sample. No job writes it again ([sample positions](kick-compute-and-3d.md#sample-positions-answers-q52)) |
      | `BCAST[0x06B0]`, `[0x0470]`, `[0x0240]` | `0` |
      | `BCAST[0x0244]` | `0x80` |
      | `BCAST[0x1788]`, `[0x178C]` | `0x20` |

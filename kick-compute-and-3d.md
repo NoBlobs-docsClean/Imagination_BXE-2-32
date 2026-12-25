@@ -121,7 +121,8 @@ The kick with the **most registers** (ISP, ZS and output configuration).
 
 A partial render has no ZS load/store.
 
-- `BCAST[0x0FA8/0x0FAC]`: ZS pair (from the render target state);
+- `BCAST[0x0FA8/0x0FAC]`: sample positions, not a ZS value (corrected by Q52, see
+  [sample positions](#sample-positions-answers-q52));
 - `BCAST[0x0FB0]`/`[0x0FB4]` = `isp_scissor_base` and `BCAST[0x0FB8]`/`[0x0FBC]` =
   `isp_dbias_base` (`cmd+0x98 … +0xA4`; **O**: both observed equal). These are **not**
   `isp_zlsctl`/`isp_zload_store_base`; the ZLS registers are `0x0F48`–`0x0F6C` (see
@@ -280,6 +281,67 @@ The command fields of these renders map as in the tables above and in phase B.
 - The full register dump of this render pass is in
   [input-attachment-dump](input-attachment-dump.md).
 
+### Sample positions (answers Q52)
+
+> **Provenance.** Who writes what: **D**, from the v1.1 image, and **O** where the tables say so. What each register does: **O**, at 307.2 MHz
+> with the original image.
+
+Two registers hold positions, and they are **not** a normal and a flipped copy of the same thing:
+
+| Register | Used when | Who writes it | Value |
+|---|---|---|---|
+| `0x0FA0` | **one** sample (`0x0F30` = 0) | only the init of the units | `0x88`, the centre of the pixel |
+| `0x0FA8`/`0x0FAC` | **2 or more** samples (`0x0F30` = 1 for 2, 2 for 4) | every render, and a transfer with several samples | see below |
+
+A position is 4 bits for x (low) and 4 bits for y (high), in 1/16 of a pixel. `0x0FA0` holds a single position: only its low 8 bits are kept.
+`0x0FA8`/`0x0FAC` has the format of the public `PPP_MULTISAMPLECTL`, sample 0 in the low byte.
+
+**No job of any type writes `0x0FA0`**, neither at the start nor at the end, so no job restores it either. **Do not write `multi_sample_ctl` to it.** If it
+changes, every later render or scaled blit with one sample, of any context, samples at the wrong point until the next init of the units.
+
+**What a job writes to `0x0FA8`/`0x0FAC`:**
+
+| Job | Value |
+|---|---|
+| Render, `isp_aa` = 0 | `hwrtdata_common.multi_sample_ctl`. It is written although the hardware does not use it |
+| Render, `isp_aa` ≠ 0 and bit 0 of the command's `flags` clear | `hwrtdata_common.multi_sample_ctl` |
+| Render, `isp_aa` ≠ 0 and bit 0 set (`ROGUE_FWIF_RENDERFLAGS_FLIP_SAMPLE_POSITIONS`, **P**: named in Mesa, not in the kernel headers) | `hwrtdata_common.flipped_multi_sample_ctl` |
+| Transfer, `isp_aa & 3` = 0 | not written |
+| Transfer, `isp_aa & 3` ≠ 0 | `0x88888888` in both words |
+
+The geometry kick does the same with `0x0C80`, `te_aa` and bit 2 of its own flags ([kick-geometry-ta](kick-geometry-ta.md)). The init also writes
+`0x0C78` = `0x88`, which no job changed in the test.
+
+**Measured: who writes.** `0x0FA0` = `0x77` and `0x0FA8` = `0x66` were set before each job, and read after it:
+
+| Job | `0x0FA0` after | `0x0FA8`/`0x0FAC` after |
+|---|---|---|
+| Render with 1 sample | `0x77` | `0x88` / 0 |
+| Render with 2 samples | `0x77` | `0x44CC` / 0 |
+| Render with 4 samples | `0x77` | `0xEAA26E26` / 0 |
+| Copies buffer to image, image to buffer, image to image | `0x77` | `0x66` / 0 |
+| Resolve from 4 samples to 1 | `0x77` | `0x66` / 0 |
+| Copy from 4 samples to 4 samples | `0x77` | `0x88888888` / `0x88888888` |
+| Compute, buffer copy | `0x77` | `0x66` / 0 |
+
+**Measured: what each register does.** One of the two was changed before the job, and the other kept `0x88`:
+
+| Job | `0x0FA0` changed | `0x0FA8` changed |
+|---|---|---|
+| Render with 1 sample | the edges move: the triangle is sampled exactly at the position written (`0x66` → (6, 6)/16) | no effect (the kick writes it) |
+| Render with 2 or 4 samples | no effect | no effect (the kick writes it). The samples are at the positions of the value in the table above |
+| Copy or blit 1:1 | no effect | no effect |
+| Blit from 64x64 to 40x40, nearest | **64 to 96 % of the pixels wrong** | no effect |
+| Blit from 64x64 to 40x40, linear | **all the pixels wrong** | no effect |
+
+So a transfer that reads the neighbouring texels after a render with several samples fits a firmware that wrote the positions of that render to `0x0FA0`.
+(On this stack a 1:1 copy did not show it; only scaled blits did.) The remedy is to never write `0x0FA0` after the init. Then a transfer has nothing to restore.
+
+`0x0FA8` must get the **normal** value when the flag is clear. *Inference:* with the flipped value there, a render with several samples uses positions
+mirrored in y.
+
+**Not observed:** the flipped value (the flag was never set on this stack, so the condition is **D**), and 8 samples.
+
 ### D. ISP pipe and output
 
 - Pipe reset: `BCAST[ROGUE_CR_ISP_RENDER]` (`0x0F08`) `= 0`, `BCAST[0x0618] = 0x80`,
@@ -374,7 +436,7 @@ All writes go through the broadcast bank. Unless stated, a value is the host's
 | `0x0FD8` | tiles in flight = `min(((isp_ctl >> 12) & 0xF) + 1, 2)` | always |
 | `ROGUE_CR_ISP_CTL` | `isp_ctl` | always |
 | `0x0F30` | `isp_aa` | always |
-| `0x0FA8` / `0x0FAC` | `0x88888888` / `0x88888888` | only if `(value written to 0x0F30) & 3 != 0` |
+| `0x0FA8` / `0x0FAC` | `0x88888888` / `0x88888888` | only if `(value written to 0x0F30) & 3 != 0`. `0x0FA0` is never written ([sample positions](#sample-positions-answers-q52)) |
 | `0x0F48` / `0x0F4C` | `0` / `0` | always |
 | `0x0628` | `event_pixel_pds_info` | always |
 | `0x0618` | `event_pixel_pds_code` | always |

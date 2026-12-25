@@ -96,6 +96,10 @@ Read **[1] Clean-room process** first. In short:
     suspend/resume, HWR recovery) and reference pass counts on the K1.
 27. [`vkfwtest` reference results](vkfwtest-results.md) — side-by-side black-box `vkfwtest`
     baselines on the K1 (vendor stack vs. mainline `powervr` + Mesa `pvr`).
+28. [`F16SOP` encoding and behaviour](f16sop.md) — the 16-bit sum-of-products instruction of the
+    USC: every field, source selectors, rounding, special values and speed, measured on the K1.
+29. [Framebuffer compression](framebuffer-compression.md) — where the headers and the data are, their
+    format, mip levels, supported formats, limits and time, measured on the K1.
 
 ---
 
