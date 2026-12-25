@@ -91,8 +91,31 @@ Public names (**P**, `pvr_rogue_cr_defs.h`). The other registers of the table ha
 1. the registers of the table;
 2. the number of USC slots that the data master occupies. `0x4178` and `0x4180` hold one nibble per
    slot, for 32 slots, with 0 = geometry, 1 = fragment, 2 = compute;
-3. the state register of each of those slots: `0x41D8 + 8 * slot`. It is read several times in a row, and
-   a difference between two reads is progress.
+3. the state register of each of those slots, `0x41D8 + 8 * slot`, against the value **saved at the previous check** and between reads
+   in a row (next section).
+
+The slots are examined only when the registers of the table have not changed.
+
+### Reads of the slot state (answers Q56)
+
+> **Provenance.** The rule: **D**. The table: **O**, original image at 307.2 MHz.
+
+- The 64-bit state of a slot is compared with the value **saved at the previous check**. A difference is progress.
+- If it is equal, the slot is read again a few times in a row, without a delay. A difference between these reads is progress too.
+- One slot with progress is enough for the whole data master.
+- Every check must leave a recent value of **every** slot of the data master for the next one.
+
+How many times to read again, and in which order to look at the slots, is the choice of the implementation.
+
+So the state **is** compared with the previous check. That is what makes the test safe for a shader that changes its state rarely: the two values are
+26 ms apart, not some cycles.
+
+| Job | Checks where the registers did not change | Slot examined |
+|---|---|---|
+| Fragment, 16x16 pixels, 4 samples, loop of 1.5 million rounds | 224 of 971 | the **first** slot already showed progress, in all 226 checks of slots |
+| Compute stopped at a barrier | 15 | its only slot kept the same value in all 15, then lockup |
+
+In the stopped job, all the reads of the slot took less than 55 ticks (46 us), which fits reads without a delay.
 
 ### Long shaders
 
@@ -223,6 +246,53 @@ usable for subsequent renders. The full per-core reset and PM/TA state teardown 
    - HWR does **not** touch `0x0D20` directly; the next geometry kick reprograms `0x0D20`
      from `rta_ctl.active_render_targets`.
 
+## When the recovery fails: `REQUEST_GPU_RESTART` (answers Q55)
+
+> **Provenance.** Causes, conditions and flags: **D**. The sequence: **O**, in recoveries with a copy of the image that counts every hardware reset as
+> failed (the reset itself still runs): 4 of 4 runs gave the same result. The renders that waited (step 6) were in 2 of them.
+
+**1. When.** The firmware sets `FW_FAULT` (bit 6 of `hwr_state_flags`) and carries on when:
+
+- in a recovery: the MMU cache can't be invalidated, the SLC doesn't get idle or can't be flushed, or **3 hardware resets in a row** fail;
+- outside of one: an unknown command in a client or kernel CCB, or an error of the parameter manager.
+
+The request is not sent at that point. It is sent **after the recovery has ended**, when all of these are true:
+
+- `FW_FAULT` is set;
+- `RESTART_REQUESTED` (bit 7) is clear;
+- **no data master is busy**.
+
+Right after sending it, the firmware sets `RESTART_REQUESTED`, so there is only one request. Both bits are cleared by the initialisation of the firmware, at
+**every** boot, cold or warm.
+
+**2. After the failure.** The recovery is **finished**, and nothing new starts. While `FW_FAULT` is set the scheduler kicks nothing, even though
+`HARDWARE_OK` is set again so that the recovery can end.
+
+**3. Jobs.**
+
+| Job | What happens | Notification |
+|---|---|---|
+| Running at the failure | retired **before** the restart: skipped, fences signalled | the normal one of the recovery (1 or 2, …); nothing extra for the restart |
+| Waiting | stays in its queue and runs **after** the restart | none |
+| Waiting 3D whose geometry was lost | discarded at its kick after the restart, as in a recovery that works | none (see [below](#is-the-host-told-about-a-discarded-3d-answers-q54)) |
+
+The freelist reconstructions are requested too, and in the test they completed before the power-off.
+
+**4. Warm boot.** The firmware must still know, after a warm boot, which contexts have commands left. If there are any, it schedules them by itself at the
+end of the boot. It doesn't wait for a kick from the host. How to keep that information is the choice of the implementation.
+
+**Observed order**, with a render that hangs, a compute job and more renders waiting:
+
+1. 3 hardware resets, then the fault;
+2. running jobs skipped, their fences signalled;
+3. freelists requested and reconstructed;
+4. the host asks for a forced idle and a forced power-off;
+5. warm boot, 1.0 to 1.4 ms after the fault;
+6. the renders that waited are kicked, **without a new kick from the host**, and their images are correct.
+
+A firmware that forgets its contexts at the warm boot loses them, because the mainline host doesn't kick them again. That fits the
+jobs that never end in your test.
+
 ## HWR log (`rogue_fwif_hwrinfobuf`)
 
 Each recovery is logged in a `rogue_hwrinfo` entry (see
@@ -274,20 +344,19 @@ HWR and power management share state:
 ## Discarded geometry and subsequent 3D commands (answers Q42, D)
 
 1. **Discard check on `hwrtdata.state == HWR (9)` before kicking 3D (or non-first TA):**
-   at the very start of PM `HWRTData` loading (`load_hwrtdata(hwrtdata, new_state, ...)`),
-   **before** touching any PM register:
+   when the kick is about to load the `HWRTData` into the PM, and **before** touching any PM
+   register (`new_state` is the `hwrtdata.state` that the kick would set):
    ```text
    if (new_state != HWRTDATA_STATE_KICKTAFIRST (2) &&
        hwrtdata.state == HWRTDATA_STATE_HWR (9))
-       return DISCARD;
+       discard the command
    ```
    - When a queued `FRAG` (`new_state == 4`) or non-first `GEOM` (`new_state == 3`) sees
      `hwrtdata.state == 9 (HWR)` (set by the host's freelist-reconstruction handler for every
      `HWRTData` using a reconstructed freelist — which is why holding DM 2/3 until
      `FREELISTS_RECONSTRUCTION_UPDATE` is required), the kick **must not touch the GPU**: it
-     deactivates the BIF memory context, clears `fw_com_ctx_flags &= ~0xFF`, logs
-     `HWR_DM_DISCARDED` (`Discarded cmd on DM3 (reason=1)`), and returns `DISCARD` so the
-     dispatcher **retires the command and updates its UFOs/fences**.
+     deactivates the BIF memory context, clears `fw_com_ctx_flags &= ~0xFF`, logs HWR id 15
+     (`Discarded cmd on DM3 (reason=1) …`), **retires the command and updates its UFOs/fences**.
    - On the next frame's `FIRSTKICK` (`new_state == 2`), `new_state == 2` bypasses the `== 9`
      check, transitions `hwrtdata.state` from `9 → 2`, and subsequent frames run cleanly
      without a second fault.
@@ -296,8 +365,33 @@ HWR and power management share state:
    `hwrtdata.flags` (`hwrtdata.flags &= ~0x400`); on DM 3 it clears bit 0 of
    `fw_com_ctx_flags` (`&= ~1`).
 3. **Innocent / waiting DM 2 context during a DM 3 HWR:**
-   at reset time, **every** DM with a running context (`running_ctx != NULL`) — except DM 3
-   aborted mid-partial-render (`PR running`, which clears `running_ctx` without retiring the
-   final 3D command) — is marked `NEEDS_SKIP` and **retired (discarded)** during recovery,
+   at reset time, **every** DM with a running context — except DM 3 aborted
+   mid-partial-render (`PR running`: the DM is freed, without retiring the final 3D
+   command) — is marked `NEEDS_SKIP` and **retired (discarded)** during recovery,
    **not** retried. Discarding the waiting DM 2 geometry is therefore normal; the follow-up 3D
    fault occurs only if the `hwrtdata.state == 9 (HWR)` discard check above is missing.
+
+### Is the host told about a discarded 3D? (answers Q54)
+
+> **Provenance.** **D**, and **O** in 6 of 6 recoveries: 4 with the original image (3 with only renders, 1 with a compute job too) and 2 with the
+> copy of the image that counts every hardware reset as failed (with a compute job too).
+
+**No.** The reference sends no `CONTEXT_RESET_NOTIFICATION` for a command that is discarded at its kick. It writes the trace line
+`Discarded cmd on DM3 (reason=1) …`, retires the command and signals its fences, as described above.
+
+The notification is sent only:
+
+- during the recovery, once for each data master that had a context **running** at that moment;
+- for an out-of-memory that is not allowed (reason `0x10`).
+
+What was observed, with a 3D that hangs while the geometry of another process runs:
+
+1. The host gets two notifications, both with reason 2 (`INNOCENT_LOCKUP`, because two data masters ran): one for the fragment context that hung,
+   one for the **geometry** context of the innocent process.
+2. The 3D of that innocent render is discarded at its kick, with no notification of its own. Its image stays without content and its fence is
+   signalled.
+3. Renders of other processes that waited, with freelists that no running job used, are kept and give correct images.
+
+So in this case the host does hear about the innocent render, but through its geometry. A 3D whose geometry had already ended, and that is
+discarded only because it shares a freelist with a running job, is lost **without any** notification (**D**, not observed). Your firmware may send one as
+an improvement, but the reference doesn't.

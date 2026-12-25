@@ -57,6 +57,16 @@ where a poll is shown.
    | `BCAST[0x0720]` | `0x0000000F` |
    | `BCAST[0x0640]` | `0x9`; `BCAST[0x0698]` = `0xB`; `BCAST[0x0630]` = `1`; `BCAST[0x0658]` = `0xB`; `BCAST[0x06C0]` = `0xD`; `BCAST[0x0648]` = `1`; `BCAST[0x0608]` = `1` |
 
+   **What some of them do (O, copies of the image with one write changed or left out):**
+
+   - `0x0600`/`0x0604` have the public layout of `PDS_CTRL` (Mesa `cr.xml`; that the name belongs to this address is an *inference*): the highest
+     number of geometry (bits 15:8), fragment (23:16) and compute tasks (31:24), and `sm_overlap_enable` (bit 55). With 0 in a field, the
+     jobs of that kind hang.
+   - `0x0658` is the limit of temporary registers of a task: see
+     [kick-compute-and-3d](kick-compute-and-3d.md#temporary-registers-of-a-fragment-task-answers-q53). `0x06C0` limits compute.
+   - Without `0x0608`, `0x0630`, `0x0648`, `0x0720`, `0x0660` or `0x0670`, no render works. `0x0720` also worked with 7, and failed with 14 and 16.
+   - `0x0658` must be written before the handshakes of step 7.
+
 7. **Init-done handshakes.** `BCAST[0x4068] = 1`, then **poll** `0x4068` until bit 0 = 0;
    `BCAST[0x0660] = 1`; `BCAST[0x0670] = 1`; `BCAST[0x0CD8] = 1`, then **poll** `0x0CD8`
    until bit 0 = 0. (No public names; both polls must succeed before the first kick.)
@@ -122,7 +132,8 @@ completes.
 ## B. Event routing (answers Q1)
 
 GPU events (`ROGUE_CR_EVENT_STATUS`) reach the firmware's **IRQ task (HW2)** through the
-**per-DM MTS interrupt-enable** registers — **not** through `ROGUE_CR_EVENT_ENABLE`. The
+**per-DM MTS interrupt-enable** registers — **not** through the event enable at `0x0128` (no
+public name). The
 boot sequence programs:
 
 | Register | Value | Routed event bits |
@@ -132,18 +143,18 @@ boot sequence programs:
 | `ROGUE_CR_MTS_DM2_INTERRUPT_ENABLE` (TA, `0x0B68`) | `0xA0` | `TA_FINISHED` (b5), `PM_OUT_OF_MEMORY` (b7) |
 | `ROGUE_CR_MTS_DM3_INTERRUPT_ENABLE` (3D, `0x0B70`) | `0x08` | `PIXELBE_END_RENDER` (b3) |
 | `ROGUE_CR_MTS_DM4_INTERRUPT_ENABLE` (CDM, `0x0B78`) | `0x04` | `COMPUTE_FINISHED` (b2) |
-| `ROGUE_CR_EVENT_ENABLE` (`0x0128`) | `0` | **must stay 0** on a MIPS firmware |
+| `0x0128` (no public name: event enable) | `0` | **must stay 0** on a MIPS firmware |
 
 - This is how **`COMPUTE_FINISHED` reaches the firmware**: through
   `MTS_DM4_INTERRUPT_ENABLE = 0x04`. Each `MTS_DMn_INTERRUPT_ENABLE` selects which
   `EVENT_STATUS` bits raise the IRQ task tied to DM *n*. The IRQ task then reads
   `EVENT_STATUS` to see what happened.
 - **Confirming the clean team's E011 (and why):** on this **single-core** GPU
-  `ROGUE_CR_EVENT_ENABLE` (`0x0128`) stays **0**. The firmware does later write
-  `EVENT_ENABLE = 0x8EAC` — but **only on multicore** (`ROGUE_CR_MULTICORE_SYSTEM ≥ 2`), as
+  the event enable (`0x0128`) stays **0**. The firmware does later write
+  `CR[0x0128] = 0x8EAC` — but **only on multicore** (`ROGUE_CR_MULTICORE_SYSTEM ≥ 2`), as
   part of broadcasting the primary core's event-enable/catalogue state to the secondary
   cores; the code path returns early on a single core. With `MULTICORE_SYSTEM = 1` here it
-  is never taken, so `EVENT_ENABLE = 0` is correct and completions reach the firmware purely
+  is never taken, so `CR[0x0128] = 0` is correct and completions reach the firmware purely
   through the `MTS_DMn_INTERRUPT_ENABLE` path above. (`EVENT_ENABLE` drives the GPU's
   external event-IRQ line, which the mainline host does not service — hence `nobody cared`
   when it was set.)
@@ -221,7 +232,7 @@ GPU; it is not fully host-controlled.
 
 1. Power domain up (host) → GPU units init (section A), **including the three USC exec-base
    pairs and the PDS exec base**.
-2. Event routing (section B), with `EVENT_ENABLE = 0`.
+2. Event routing (section B), with `CR[0x0128] = 0`.
 3. MTS context association + firmware-started handshake (section C).
 4. Per-job dust power (section D) as part of the kick's power step.
 Only then program the DM's register set and trigger it (see

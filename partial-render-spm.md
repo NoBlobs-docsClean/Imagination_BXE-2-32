@@ -168,15 +168,15 @@ including the live stack pointers (global `0x20C8`/`0x2088`, local `0x0348`/`0x0
         `PR executed`, and set **`hwrtdata.flags |= 0x8`** (`+0xA8`, marks that at least one
         partial render has executed on this HWRTData).
    - **In the TA-restart handler (primary core bank, exact order):**
-     1. **Save 3D PM context catalogue bases and stack pointers** (when `active_hwrtdata[1]
-        == this_hwrtdata` and `hwrtdata.state == 8`): read PM context 1's live registers
+     1. **Save 3D PM context catalogue bases and stack pointers** (when this HWRTData is the one
+        loaded in PM context 1 and `hwrtdata.state == 8`): read PM context 1's live registers
         and write them back into `rogue_fwif_hwrtdata`:
         - `hwrtdata+0x08` (`vce_cat_base[0]`) ← 64-bit `CR[0x1268/0x126C]` (`PM_CAT_BASE_VCE1`)
         - `hwrtdata+0x48` (`te_cat_base[0]`) ← 64-bit `CR[0x1270/0x1274]` (`PM_CAT_BASE_TE1`)
         - `hwrtdata+0x88` (`alist_cat_base`) ← 64-bit `CR[0x1280/0x1284]` (`PM_CAT_BASE_ALIST1`)
         - `hwrtdata+0x98/0x9C` (`pm_alist_stack_pointer`) ← 64-bit `CR[0x0280/0x0284]`
         - `hwrtdata+0xA0` (`pm_mlist_stack_pointer`) ← 32-bit `CR[0x02D0]`
-        Then clear `active_hwrtdata[1] = 0`.
+        From here on, PM context 1 counts as empty.
      2. Set `hwrtdata.state = 1`.
      3. Select PM context 0 in `0x03D0`/`0x03D4`:
         `CR[0x03D0] &= ~0x00010000`, `CR[0x03D4] &= ~0x00000100`.
@@ -204,11 +204,11 @@ including the live stack pointers (global `0x20C8`/`0x2088`, local `0x0348`/`0x0
 2. **PM context 1 state on the 2nd (and subsequent) `FRAG_PR`:**
    PM context 1 always takes the **geometry's current catalogues and ALIST/MLIST stack
    pointers again** (it does **not** continue from the previous PR's state). Because the
-   geometry HWRTData remains in `active_hwrtdata[0]` while TA is paused in OOM, loading the
+   geometry HWRTData stays loaded in PM context 0 while TA is paused in OOM, loading the
    HWRTData into PM context 1 first saves PM context 0's live catalogues/stack pointers
    (`0x1248`/`0x1250`/`0x1260`, `0x0270/0x0274`, `0x02C0`) into `rogue_fwif_hwrtdata`
-   (without clearing `active_hwrtdata[0]` while SPM is active) and then loads them fresh
-   into PM context 1 (`active_hwrtdata[1]` was cleared at the end of the previous PR).
+   (PM context 0 still counts as loaded while SPM is active) and then loads them fresh
+   into PM context 1 (which counts as empty since the end of the previous PR).
 3. **ZLS and background-object programming for `FRAG_PR` and final 3D after a PR:**
    Let `has_pr = (hwrtdata.flags & 0x8) != 0` (0 on the 1st `FRAG_PR`; 1 on the 2nd+
    `FRAG_PR` and on the final normal 3D render after any PR).
@@ -307,7 +307,7 @@ After a hardware recovery that corrupted freelists, the firmware sends FWCCB
    `KCCB_ZSBUFFER_UNBACKING_UPDATE` (which sets `state = 0`).
 2. **Failed backing (`KCCB_ZSBUFFER_BACKING_UPDATE` with `done == 0`):** sets `state = 0
    (UNBACKED)` (logs `SPM_42`). When checking whether `FRAG_PR` is ready, the firmware only
-   blocks (`SPM_BUFFER_NOT_READY`) while **`state == 2 (BACKING_PENDING)`**. Once `state`
+   blocks (SPM id 53, `Partial Render waiting for Buffer … type to be backed`) while **`state == 2 (BACKING_PENDING)`**. Once `state`
    returns to `0`, `FRAG_PR` is **allowed to proceed without backing**: at the `FRAG_PR` kick,
    if `prbuffer != NULL && state != 1 (BACKED)`, the firmware skips setting the forced Z/S
    store/load bits (`0x80004`/`0x40004` / `0x8002`/`0x4002`) for that buffer (it does **not**
@@ -317,7 +317,7 @@ After a hardware recovery that corrupted freelists, the firmware sends FWCCB
    `FWCCB_ZSBUFFER_BACKING` (`0x2ABC0065`), without checking `cmd_frag` flags. At `FRAG_PR`
    kick time, `cmd_frag.flags` bits `7` (`Z`) and `8` (`S`) decide whether Z/S store/load are
    enabled (`MAIN_47`/`MAIN_46` when neither is set).
-4. **Unbacking pending when a PR needs the buffer again:** `request_prbuffer_backing` skips
+4. **Unbacking pending when a PR needs the buffer again:** the firmware skips the backing request
    only when `on_demand == 0 || state == 1` (unneeded) or `state == 2` (already pending). For
    `state == 3 (UNBACKING_PENDING)` (as for `0`), it immediately posts
    `FWCCB_ZSBUFFER_BACKING` and sets `state = 2 (BACKING_PENDING)`.

@@ -28,11 +28,11 @@ buffer, context reset, debug dump, clock change, etc.).
 | 102 | `ZSBUFFER_UNBACKING` | ask the host to unback a ZS buffer |
 | 103 | `FREELIST_GROW` | ask the host to grow a freelist (PM OOM) |
 | 104 | `FREELISTS_RECONSTRUCTION` | ask for freelist reconstruction (after HWR) |
-| 105 | `CONTEXT_RESET_NOTIFICATION` | notify a context reset (robustness) |
+| 105 | `CONTEXT_RESET_NOTIFICATION` | notify a context reset (robustness): only for contexts that were running, not for discarded commands ([hardware-recovery](hardware-recovery.md#is-the-host-told-about-a-discarded-3d-answers-q54)) |
 | 106 | `DEBUG_DUMP` | ask for a debug dump |
 | 107 | `UPDATE_STATS` | update statistics on the host |
 | 108 | `CORE_CLK_RATE_CHANGE` | report a core clock change |
-| 109 | `REQUEST_GPU_RESTART` | ask for a GPU restart |
+| 109 | `REQUEST_GPU_RESTART` | ask for a GPU restart, once, after a failed recovery or another firmware fault, when no data master is busy. See [hardware-recovery](hardware-recovery.md#when-the-recovery-fails-request_gpu_restart-answers-q55) |
 | 112 | `CONTEXT_FW_PF_NOTIFICATION` | report a firmware-internal page fault |
 
 Authoritative list: `enum rogue_fwif_fwccb_cmd_type` in `pvr_rogue_fwif.h`.

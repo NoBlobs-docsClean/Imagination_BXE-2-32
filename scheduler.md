@@ -239,11 +239,13 @@ store/resume trace events and no recovery. The registers were sampled every ~10 
 
 **TA (geometry / DM 2) context store and resume register protocol (answers Q43, D):**
 
-1. **Store request:** only when `(dm_queue[2].flags & 1) != 0` and no store is already pending.
+1. **Store request:** only when context switching is enabled for geometry
+   (`ROGUE_FWIF_INICFG_OS_CTXSWITCH_GEOM_EN`) and no store is already pending.
    All base addresses and task descriptors come from the render context's
    `static_render_context_state.ctxswitch_regs[0]` (`struct rogue_fwif_geom_registers_caswitch`
    at render context `+0x130` for DM 2; `+0x1E8` for secondary DM 6), indexed by
-   `buf = geom_ctx_state.using_buffer` (`u16` at `+0x20`, `0` = A, `1` = B):
+   `buf = geom_core[0].geom_current_idx` of the context's `rogue_fwif_geom_ctx_state` (`u16` at
+   `+0x20`, `0` = A, `1` = B):
    - `CR[0x0428/0x042C]` (64-bit) = `geom_reg_vdm_context_state_base_addr` (`+0`);
    - `CR[0x0CC0/0x0CC4]` (64-bit) = `geom_reg_ta_context_state_base_addr` (`+16`);
    - `CR[0x0438/0x043C]` (64-bit) = `geom_state[buf].geom_reg_vdm_context_store_task0` (`+24`);
@@ -266,20 +268,21 @@ store/resume trace events and no recovery. The registers were sampled every ~10 
      - if `0` (store request arrived too late, TA finished normally): clear
        `hwrtdata.flags &= ~0x400` and continue normal TA completion;
      - if `1` (stored): save **`CR[0x0418/0x041C]`** (64-bit VDM resume pointer) into
-       `geom_ctx_state.vdm_context_resume_addr` (`+0x00/+0x04`), set
+       `geom_core[0].geom_reg_vdm_call_stack_pointer` (`+0x00/+0x04`), set
        **`hwrtdata.flags |= 0x400`**, still run VHeap store (`CR[0x0260] = 1`), TPC flush
        (`CR[0x0C50] = 0x40000000`), RTC flush (`CR[0x0CB8] = 2`), and DM 2 cache flush, and
        do **not** retire the `GEOM` command.
 3. **TA resume (in the geometry kick when `hwrtdata.flags & 0x400` is set):**
    - Write **`BCAST[0x0408/0x040C] = ctxswitch_regs[0].geom_reg_vdm_context_state_base_addr`**
      (instead of `cmd_geom.regs.vdm_ctrl_stream_base`);
-   - flip the A/B buffer selector: **`geom_ctx_state.using_buffer ^= 1`** (`1 - cur`);
-   - write **`CR[0x0418/0x041C] = geom_ctx_state.vdm_context_resume_addr`**;
+   - flip the A/B buffer selector: **`geom_core[0].geom_current_idx ^= 1`** (`1 - cur`);
+   - write **`CR[0x0418/0x041C] = geom_core[0].geom_reg_vdm_call_stack_pointer`**;
    - trigger TA as usual (`CR[0x0400] = 1`).
 
 **CDM (compute / DM 4) context store and resume register protocol (D):**
 
-1. **Store request:** only when `(dm_queue[4].flags & 1) != 0` and no store is already pending:
+1. **Store request:** only when context switching is enabled for compute
+   (`ROGUE_FWIF_INICFG_OS_CTXSWITCH_CDM_EN`) and no store is already pending:
    write **`BCAST[0x0488] = 1`** (`CDM_CONTEXT_STORE_START`).
 2. **Store completion (at `COMPUTE_FINISHED` when store was requested):**
    - Clear `BCAST[EVENT_CLEAR] = 4`, clear the store-requested flag, and poll **`CR[0x04A0]`**
@@ -334,8 +337,9 @@ Before starting a context on a DM, the firmware checks whether it may run **now*
    - **Same-`HWRTData` handoff:** if DM 3 (`C = 1`) loads an `HWRTData` still tracked in PM
      context 0, save PM context 0's catalogues and clear its tracked slot (when not in SPM).
    - **Cross-context freelist conflict & PM pause (`CR[0x02A0]` / `CR[0x02A8]`):** for each
-     freelist slot `i ∈ {0 (local), 1 (global)}`, compare `new_fl = hwrtdata.freelists[i]`,
-     `cur_fl = pm_fl[C][i]`, and `other_fl = pm_fl[O][i]`. If `cur_fl != new_fl`:
+     freelist slot `i ∈ {0 (local), 1 (global)}`, compare the freelist that the `HWRTData` needs
+     (`new_fl`, from `hwrtdata.freelists_fw_addr[i]`), the one now loaded in PM context `C`
+     (`cur_fl`) and the one now loaded in `O` (`other_fl`). If `cur_fl != new_fl`:
      - if `cur_fl != NULL && cur_fl == other_fl`: pause `O` before touching PM registers, and
        do **not** store `cur_fl` from `C` (since `O` actively owns it);
      - else if `cur_fl != NULL`: store `cur_fl` from `C`;

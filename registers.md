@@ -26,7 +26,7 @@ role is **D** (firmware analysis) and/or **O** (observed).
 | `ROGUE_CR_MTS_SCHEDULE` | `0x0B00` | `0` = schedule the BG task; `0x20` (`CONTEXT` field, bit 5) = schedule the IRQ task |
 | (no public name: MTS task end) | `0x0B08` | `0` = end of BG, `2` = end of IRQ (read back to order) |
 | `ROGUE_CR_MTS_DM0..5_INTERRUPT_ENABLE` | `0x0B58 + 8·n` | selects which `EVENT_STATUS` bits raise the IRQ task of DM *n* — this is how GPU events reach the firmware (boot values in [boot-gpu-init](boot-gpu-init.md)) |
-| `ROGUE_CR_EVENT_ENABLE` | `0x0128` | routes events to the **host** IRQ line; a MIPS firmware keeps it **0** |
+| (no public name: event enable) | `0x0128` | routes events to the **host** IRQ line; a MIPS firmware keeps it **0** |
 | `ROGUE_CR_MTS_INTCTX_THREAD0_DM_ASSOC` / `..._BGCTX_...` | `0x0B40` / `0x0B30` | IRQ/BG task-context ↔ DM association (set at boot) |
 | `ROGUE_CR_MIPS_WRAPPER_IRQ_STATUS` | `0x08A8` | write `1` = IRQ to the host |
 

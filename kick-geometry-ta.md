@@ -924,7 +924,7 @@ that held the same value:
 The other non-zero values in the geometry bank are analysed in "Unmatched geometry
 registers" below. `0x0410`/`0x0414` held `vdm_ctrl_stream_base` plus a small offset (`+0x40`,
 `+0x3C`) after each job: the VDM's current position in the control stream (saved into
-`geom_ctx_state.vdm_context_resume_addr` on TA context store; see [scheduler](scheduler.md)).
+`rogue_fwif_geom_ctx_state_per_geom.geom_reg_vdm_call_stack_pointer` on TA context store; see [scheduler](scheduler.md)).
 
 #### Unmatched geometry registers (answers Q16c, O)
 

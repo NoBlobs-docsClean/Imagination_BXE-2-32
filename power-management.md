@@ -150,6 +150,12 @@ clock: … Hz`) and continues processing the KCCB. No PM state is restored at bo
 uses an HWRTData loads it from memory. A healthy warm boot does **not** cause a
 page fault.
 
+### Contexts with work left (answers Q55)
+
+After a warm boot the firmware still knows which contexts have commands left, and schedules them by itself at the end of the boot. The host doesn't
+have to kick these contexts again. Observed after a GPU restart: see
+[hardware-recovery](hardware-recovery.md#when-the-recovery-fails-request_gpu_restart-answers-q55).
+
 ### PM state after the warm boot (answers Q47)
 
 **Nothing at boot.** The PM contexts start empty. The next kick that uses the HWRTData finds it not loaded and

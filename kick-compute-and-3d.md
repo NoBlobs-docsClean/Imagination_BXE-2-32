@@ -133,7 +133,7 @@ A partial render has no ZS load/store.
   geometry kick writes).
 
 > Source of the field names: their offsets in the public `rogue_fwif_frag_regs` (check
-> header), confirmed against the decompiled 3D kick and black-box observations (open firmware
+> header), confirmed by firmware analysis (**D**) and black-box observations (**O**, open firmware
 > v1.1 and v1.0). Unused `rogue_fwif_frag_regs` fields on BXE-2-32 are listed under "Occlusion
 > queries and remaining `rogue_fwif_frag_regs`" below.
 
@@ -198,7 +198,7 @@ Z/S store/load bits on `FRAG_PR`).
 
 #### `PM_3D_MEM_FREE` (item 1)
 
-- **`ROGUE_CR_EVENT_ENABLE` (`0x0128`) reads 0 for the whole run.** No event enable is
+- **The event enable (`0x0128`, no public name) reads 0 for the whole run.** No event enable is
   needed for the bit to appear in `ROGUE_CR_EVENT_STATUS`.
 - **`0x0388`** is **1 during every render that follows a geometry pass**, and **0 during
   transfer jobs**:
@@ -341,6 +341,62 @@ So a transfer that reads the neighbouring texels after a render with several sam
 mirrored in y.
 
 **Not observed:** the flipped value (the flag was never set on this stack, so the condition is **D**), and 8 samples.
+
+### Temporary registers of a fragment task (answers Q53)
+
+> **Provenance.** **O**, at 307.2 MHz, with the original image and with copies of it that differ only in one value written by the init.
+> The test changes only `temps` in the `DOUTU` of a small shader and compares every pixel. The values of the init are **D**.
+
+**The limit is 768 for all the samples together, not 384.** With `sample_rate` = `FULL`, the total is `temps` × samples:
+
+| Total | Result with the original | Time (128x128, 4 samples) |
+|---|---|---|
+| up to 256 | runs | 334 ms |
+| 272 to 384 | runs | 342 to 360 ms |
+| 400 to **768** | runs, with less work at the same time | 587 ms |
+| 784 or more | the task never starts: lockup of the fragment data master | |
+
+So 4 x 192, 2 x 248 and 1 x 248 run, and 4 x 196 hangs. `temps` = 252 (63 in the field) fails even with 1 sample. The limit is the same
+with shaders that really use the registers (4 x 188 gave correct pixels), at 512x512 and 1024x1024, and with 4 colour targets.
+
+**What sets the limit: `BCAST[0x0658]`**, one of the writes of the [unit initialisation](boot-gpu-init.md). Measured:
+
+| Value of `0x0658` | Highest total that ran | Lowest that hung |
+|---|---|---|
+| `3` | 256 | 384 |
+| `5` | **384** | **400** |
+| `7` | 512 | 528 |
+| `9` | 640 | 656 |
+| `0xB` (the value of the reference) | 768 | 784 |
+| `0xD`, `0xF` | 768 | 784 |
+| 8, 10 or 12, or not written | 768 | 784 where tested |
+
+- *Inference from the table:* bit 0 enables the limit, and bits 3:1 hold `n`, with a limit of `128 * (n + 1)` registers. Above 768 the
+  limit of the hardware itself applies. The value 1 gave wrong pixels and was not studied.
+- The register is taken into account only if it is written **before** the init-done handshakes (`0x4068`, `0x0CD8`). Writing it later, with
+  the GPU on, changed nothing.
+- **A value of 5 gives exactly the symptom of the question**: 4 x 96 runs and 4 x 100 hangs. We don't know what your firmware does, so check
+  which value the register has at the handshake.
+
+**The rest of the unified store.** Of the 1024 registers of each instance, 256 are never available to a fragment task. We did not find
+what they are used for. 768 is 6 times `unified_store_depth`, but one GPU doesn't prove a rule for the others.
+
+**`0x4050` does not set the limit.** Its low bits **add** registers to every instance: with `0x2004`, 4 x 192 hangs and 4 x 96 becomes as slow as
+4 x 100. With 0 or `0x2000` nothing changed. A reset writes the default back.
+
+**Other tasks at the same time don't make it smaller.** A render with 4 x 192 ran, with correct pixels, beside compute with 248 registers and
+beside geometry with 248 registers from another process. It only takes longer: 0.16 s alone, 4.5 s beside the compute. A single test of each kind
+cannot exclude a rare problem.
+
+**Compute has limits too:**
+
+| Change in the init | 124 registers | 132 registers |
+|---|---|---|
+| none | runs | runs (and so do 248) |
+| `0x0658` = 3 (and `0x0698` not written) | runs | hangs |
+| `0x06C0` = 1 or 3 (normally `0xD`) | runs | hangs |
+
+`0x0698` and `0x0640` set to 1 did not limit fragment, compute or geometry up to 248 registers.
 
 ### D. ISP pipe and output
 
