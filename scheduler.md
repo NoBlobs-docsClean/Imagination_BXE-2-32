@@ -152,7 +152,8 @@ was triggered by a deadline or by the host.
 No geometry resume (`CSW resume:1` on a TA kick) was observed. The geometry is not
 interrupted mid-way: the store request is satisfied at the end of the TA.
 
-**Compute (DM 4): the store faults on this stack (`pre-cdm`).**
+**Compute (DM 4): the store faults with an unmodified Mesa (`pre-cdm`).** The cause is in Mesa, and the store works once it is fixed: see
+[below](#what-a-compute-store-needs-from-the-host-answers-q58).
 ```
 "Higher priority context scheduled for DM 4 …"
 "*** CDM FWCtx store start"
@@ -166,10 +167,8 @@ interrupted mid-way: the store request is satisfied at the end of the TA.
 - With the original firmware, mainline host and Mesa, a CDM context store ends in a page
   fault at a low address (`0xd0`) and an HWR. The preempted command is discarded, not
   resumed.
-- Whether this comes from host-side setup (for example the compute context's
-  context-switch PDS programs or state buffer) or is inherent is not established. For
-  mainline interoperability, **CDM context switching is effectively unusable**; the
-  mainline default (flags 0) avoids it.
+- The host causes it (answered by Q58). With an unmodified Mesa, keep CDM context
+  switching off; the mainline default (flags 0) does so.
 
 **Register side of the 3D store and resume (answers Q16m item 4, O).** A `vkfwtest pre-3d`
 run was made with fragment context switching on (`ctx_switch=0x4`). There were 40
@@ -306,6 +305,58 @@ store/resume trace events and no recovery. The registers were sampled every ~10 
      each with its poll (corrected by Q51: earlier versions said `0x12A0 = 0x1C`).
    - Trigger **resume** (instead of `BCAST[0x0478] = 1`): write **`CR[0x0490 + c * 0x80000] = 1`**
      (`CDM_CONTEXT_RESUME_START`, `CR[0x0490] = 1` on BXE-2-32).
+
+### What a compute store needs from the host (answers Q58)
+
+> **Provenance.** **O**: the manufacturer's stack, with its own (closed) firmware, and the mainline stack with the original open firmware and an unmodified
+> and a corrected Mesa.
+> Programs and sizes: **P**, from the source of Mesa.
+
+**A compute store works.** On the manufacturer's stack, 10 stores and 10 resumes were seen, and each store took 3.5 to 4.0 ms. On the mainline stack it works
+with two corrections in Mesa, and none in the firmware:
+
+| Mesa | Result |
+|---|---|
+| unmodified | write fault at `0xd0`, reset |
+| correction 1 only | the store writes past its buffer until a page that isn't mapped (`0xDA_00041000`), reset |
+| both | 68 stores in a shader with barriers and shared memory: every result correct, no reset |
+
+**1. The access to `0xd0`** is a write of the unified shader (requester `0x10`, the data memory of the USC): it is the store shader that saves the shared
+registers. The address should be that of its state buffer.
+
+- **Correction 1:** `pvr_pds_generate_doutw()` puts the high half of the 64-bit address before the low half. The shader expects the low half first,
+  so it writes near `0xDA`, the high half.
+- **Correction 2:** the loop of the store shader (`load_store_sr`, `common.cl`) subtracts a whole block from the size that is left. When less than a block is
+  left, the unsigned value wraps and the loop doesn't end. Subtract no more than what is left. The resume uses the same code.
+
+**2. What must be saved:** only the shared registers. The CDM stores when no workgroup runs, so there are no temporaries, coefficients or local memory to
+keep.
+
+**3. Program of the resume:** the PDS code of Mesa is right for both; only the shader is different.
+
+**4. Sizes in `CDM_CONTEXT_PDS1`:** those of Mesa are right, for the store and for the resume.
+
+**5. State buffers.**
+
+| Buffer | Size | A and B |
+|---|---|---|
+| Snapshot of the CDM (`CDM_CONTEXT_STATE_BASE`) | **80 bytes** are written (the last 8 are zero); Mesa declares 72. Alignment 16 | one only |
+| Shared registers | 48 bytes, then the registers. The first word is the size, in units of 16 registers | two, each with its own store and resume programs |
+
+The firmware changes between A and B: a store always writes to the buffer that the last resume did not read.
+
+**6. When it happens.** The CDM starts no new workgroup and **waits for those that run**. One that waits at a barrier also runs to its end. So the delay
+depends on the length of a workgroup:
+
+| Length of a workgroup | Urgent dispatch: average | Worst |
+|---|---|---|
+| 1 | 17 ms | 18 ms |
+| 10 times longer | 163 ms | 174 ms |
+| 100 times longer | 1556 ms | 1758 ms |
+
+Alone, the urgent dispatch takes 0.8 to 0.9 ms. Preemption helps with many short workgroups, and not with a few long ones.
+
+**Not measured:** a store when the shader uses more shared registers than one block of the loop.
 
 ## Inter-DM overlap rules
 

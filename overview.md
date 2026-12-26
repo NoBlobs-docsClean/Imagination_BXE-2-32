@@ -32,6 +32,26 @@ the shared-memory contract (see [host-interface](host-interface.md)).
   - **closed**: ships with the vendor's proprietary driver, with other layouts and other
     numbering. Out of scope (see [open-vs-closed](open-vs-closed.md)).
 
+### Features that the GPU does not have (answers Q60, Q61)
+
+**BC textures (S3TC, RGTC, BPTC): none (O).** The format codes 44 to 53 of the texture state (`UBC1` to `UBC7`, `SBC4` to `SBC6`) were tried with blocks of known
+colours. None is decoded. ETC2 in the same test is correct.
+
+- **What a shader gets:** undefined values, the same for the whole block: raw words of the block and old contents of registers. There is no fault and no hang.
+  A code without a name does the same.
+- **More fields:** no combination was looked for, since the block is not decoded at all.
+- No register or feature bit that tells it is known.
+
+**Depth bounds test: no sign of it (P).** It wasn't measured.
+
+- The public state words have no place for two limits, and the ISP control word has no free bit. `dbenable` and `dbindex` belong to the **depth bias**.
+- **In the shader:** no instruction that reads the depth of the tile is known. The public driver keeps a copy of the depth in an output register of the
+  pixel, or reads the depth image as a texture after the render that wrote it. The test in the shader is possible with the copy, but the
+  depth that later fragments see must then come from the shader too.
+
+The manufacturer's driver for a BXE-4-32, of the same family, reports `textureCompressionBC`, `depthBounds` and `pipelineStatisticsQuery` as not supported (**P**,
+[vulkaninfo](https://gist.github.com/Hugobros3/2eebbf0a398d6d305a94147af289c4dd)).
+
 ## Coprocessor role — the control loop
 
 ```

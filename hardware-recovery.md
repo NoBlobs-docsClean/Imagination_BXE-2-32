@@ -254,7 +254,8 @@ usable for subsequent renders. The full per-core reset and PM/TA state teardown 
 **1. When.** The firmware sets `FW_FAULT` (bit 6 of `hwr_state_flags`) and carries on when:
 
 - in a recovery: the MMU cache can't be invalidated, the SLC doesn't get idle or can't be flushed, or **3 hardware resets in a row** fail;
-- outside of one: an unknown command in a client or kernel CCB, or an error of the parameter manager.
+- outside of one: an unknown command in a client or kernel CCB, or a cache flush that fails after the host has rebuilt the freelists
+  ([below](#errors-of-the-parameter-manager-answers-q57)). Earlier versions of this page said "an error of the parameter manager", which was wrong.
 
 The request is not sent at that point. It is sent **after the recovery has ended**, when all of these are true:
 
@@ -292,6 +293,62 @@ end of the boot. It doesn't wait for a kick from the host. How to keep that info
 
 A firmware that forgets its contexts at the warm boot loses them, because the mainline host doesn't kick them again. That fits the
 jobs that never end in your test.
+
+## Errors of the parameter manager (answers Q57)
+
+> **Provenance.** Rows 1 to 3 of the table and the effect on the jobs: **O**, with copies of the image that cause each error on purpose. Causes and
+> limits: **D**. The case with several data masters running is **D** only.
+
+**No error of the PM sets `FW_FAULT` by itself.** Its errors are recovered like any other hang or page fault. The only restart comes from a step that
+follows a recovery (row 3).
+
+| Error | How it is found | Reset reason | GPU restart |
+|---|---|---|---|
+| A poll of a PM register never ends | the poll itself, after about 65 ms | 2 (innocent) for every data master that runs | no |
+| Page fault of the PM | `ROGUE_CR_EVENT_STATUS` bit 9, like every page fault | 1 (guilty) if one data master runs, 2 if several | no |
+| The flush of the firmware's own data fails after `FREELISTS_RECONSTRUCTION_UPDATE` | the poll of the SLC | the one of the recovery that came before | **yes** |
+| Inconsistent freelist | not checked | — | — |
+
+**1. The time limit.** 78125 ticks of `ROGUE_CR_TIMER` (65 ms at 307.2 MHz), and twice that for `PM_3D_MEM_FREE` (bit 8 of `EVENT_STATUS`). The wait
+also ends at once if `ROGUE_CR_BIF_FAULT_BANK0_MMU_STATUS` reports a fault. The rule is the same for all of the polls: page management and its
+acknowledge (`0x02A0`/`0x02A8`), `0x0250`, `0x0258`, `0x0190`, `0x0288`, `0x1348`. The failed poll goes to the HWR log and to `sysdata`.
+
+**2. The recovery is tried at once.** It doesn't wait for the periodic lockup check.
+
+**3. The job that hit it** counts as running, even when the poll fails before the start of the hardware. So its data master doesn't stay busy:
+
+1. its command is skipped and its fences are signalled;
+2. its context gets the notification, with the reason of the table;
+3. its 3D is discarded later, without a notification of its own (see [below](#is-the-host-told-about-a-discarded-3d-answers-q54));
+4. the next renders are correct.
+
+**4. Freelists and HWRTData.** They are handled as in every recovery: the reconstruction is requested right after the reset, before any restart, and the
+HWRTData that use them are marked `HWR`.
+
+**5. The flush that fails (row 3).** When the host answers a reconstruction, the firmware writes back and invalidates its own cached data, so that it
+reads the new freelists. If the flush doesn't end, it sets `FW_FAULT` and still completes the reconstruction. The restart then follows the
+[rules above](#when-the-recovery-fails-request_gpu_restart-answers-q55). In the test, the warm boot came 0.7 ms after the fault, and the next render was correct.
+
+**6. How to recognise a fault of the PM.** Bits 45:40 of `ROGUE_CR_BIF_FAULT_BANK0_REQ_STATUS` have the requester, `0x30` for the PM. Bits 51:46 tell
+which list: 1 is the MLIST of the geometry. The codes come from the public kernel driver of the manufacturer (**P**; the other values are in
+[kick-geometry-ta](kick-geometry-ta.md)). The fault below is **O**, and fits them.
+
+`PM_FAULT` is bit 28 of another register, `ROGUE_CR_BIF_MMU_STATUS` (`0x12D0`). It was **not read** in the test, so it is not known if it gets set. An
+earlier version of this page said that it stayed 0, which was wrong.
+
+```
+address written to CR[0x02D8/0x02DC]:  0x80_00180000 changed to 0x90_00180000 (not mapped)
+ROGUE_CR_BIF_FAULT_BANK0_MMU_STATUS (0x12B0) = 0x2041, request status 0x0000709000180000
+```
+
+**7. Safe ways to cause one.** The board recovered from each of them:
+
+- **page fault:** a wrong MLIST address, not mapped. The test changed the value on its way to `CR[0x02D8/0x02DC]`; a wrong `pm_mlist_dev_addr` in the
+  HWRTData gives the same value;
+- **poll:** a test build that waits for `CR[0x0258]` to read 1 instead of 0. The register clears itself, so the value never comes;
+- **restart:** the same build, which also counts the flush of item 5 as failed.
+
+A switch in a scratch register (`ROGUE_CR_SCRATCH0`) lets the test turn the error on for one job.
 
 ## HWR log (`rogue_fwif_hwrinfobuf`)
 

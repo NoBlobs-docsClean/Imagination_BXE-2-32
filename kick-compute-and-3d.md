@@ -69,6 +69,8 @@ prepared):
 | `BCAST[ROGUE_CR_CDM_TERMINATE_PDS]` (`0x04B8`), `+4` | `cdmreg_cdm_terminate_pds` |
 | `BCAST[ROGUE_CR_CDM_TERMINATE_PDS1]` (`0x04C0`) | `cdmreg_cdm_terminate_pds1` |
 
+What these programs must do, and two defects in those of Mesa: [scheduler](scheduler.md#what-a-compute-store-needs-from-the-host-answers-q58).
+
 ### F. Trigger
 
 - **`BCAST[0x0478] = 1`**: the CDM *run* register (no public name). Last write; A–E must
