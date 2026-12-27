@@ -1,7 +1,7 @@
+# Firmware trace and HWPerf
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Firmware trace and HWPerf
 
 The firmware offers two observability channels: a **circular trace** (log events for
 debugging) and **HWPerf** (binary performance packets). Both go to shared-memory buffers

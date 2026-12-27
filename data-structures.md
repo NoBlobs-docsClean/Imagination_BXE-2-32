@@ -1,7 +1,7 @@
+# Shared data structures
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Shared data structures
 
 Layouts of the main shared structures. Names are those of the public upstream headers
 (`pvr_rogue_fwif.h`, `pvr_rogue_fwif_shared.h`, `pvr_rogue_fwif_client.h`); offsets are

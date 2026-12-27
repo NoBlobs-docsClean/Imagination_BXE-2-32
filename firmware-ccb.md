@@ -1,7 +1,7 @@
+# Firmware CCB (firmware → host)
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Firmware CCB (firmware → host)
 
 The **Firmware CCB** (FWCCB) is the ring of **notifications from the firmware to the
 host** — asynchronous requests and events the host must handle (grow a freelist, back a ZS

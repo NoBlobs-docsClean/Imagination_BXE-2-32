@@ -1,7 +1,7 @@
+# Firmware trace IDs
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Firmware trace IDs
 
 Each firmware trace entry is a **trace ID** (SFID) with parameters (format in
 [hwperf-trace](hwperf-trace.md)). The IDs and their format strings are defined in a

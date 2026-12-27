@@ -1,7 +1,7 @@
+# Power management
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Power management
 
 The firmware implements **active power management (APM)**: it lets the GPU power domain be
 turned off when the GPU is idle, and is restarted (warm boot) when work arrives.

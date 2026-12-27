@@ -1,7 +1,7 @@
+# Execution environment (MIPS core)
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Execution environment (MIPS core)
 
 ## ISA and ABI
 

@@ -1,7 +1,7 @@
+# Geometry (TA) kick — registers and ordering dependencies
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Geometry (TA) kick — registers and ordering dependencies
 
 Details the **geometry kick** (DM 2/6) at register level: **which registers must be
 programmed**, **with what data**, and **which ordering dependencies are mandatory**. These

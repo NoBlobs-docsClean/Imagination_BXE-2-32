@@ -1,7 +1,7 @@
+# Kernel CCB (host → firmware)
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Kernel CCB (host → firmware)
 
 The **Kernel CCB** (KCCB) is the command ring the **host sends to the firmware**. There is
 one ring per OS (`osinit.kernel_ccb*`). The firmware processes the commands in the

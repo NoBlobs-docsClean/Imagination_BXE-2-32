@@ -1,7 +1,7 @@
+# Partial render and out-of-memory handling (SPM)
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Partial render and out-of-memory handling (SPM)
 
 Geometry consumes **Parameter Buffer (PB)** pages from a **freelist**
 (`rogue_fwif_freelist`). When the freelist runs out in the middle of geometry, the PM

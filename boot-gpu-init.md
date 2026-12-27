@@ -1,7 +1,7 @@
+# GPU bring-up and boot register sequence
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# GPU bring-up and boot register sequence
 
 This document specifies the **GPU-side register programming** the firmware must perform at
 boot (cold boot and warm boot) before the first kick, and how GPU events are routed to the

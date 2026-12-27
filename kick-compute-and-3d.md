@@ -1,7 +1,7 @@
+# Compute (CDM), fragment (3D) and transfer (TQ) kicks — registers and ordering
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Compute (CDM), fragment (3D) and transfer (TQ) kicks — registers and ordering
 
 Details the **compute**, **fragment** and **transfer** kicks in the same format as the
 [geometry (TA) kick](kick-geometry-ta.md): registers to program, data sources and mandatory

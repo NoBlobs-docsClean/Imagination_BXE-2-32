@@ -1,7 +1,7 @@
+# Clean-room specification — Rogue BXE-2-32 GPU firmware (SpacemiT K1)
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Clean-room specification — Rogue BXE-2-32 GPU firmware (SpacemiT K1)
 
 This tree is the **functional clean-room specification** of the firmware that runs on the
 internal microcontroller of the **PowerVR Rogue BXE-2-32** GPU (BVNC `36.29.52.182`) used in

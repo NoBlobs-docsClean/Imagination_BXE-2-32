@@ -1,7 +1,7 @@
+# Memory model
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
-
-# Memory model
 
 The firmware's MIPS core sees a 32-bit address space; the GPU hardware addresses a
 **36-bit** bus. The bridge between them is the MIPS TLB (always identity) plus the RGX

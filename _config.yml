@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+# Copyright (C) 2026 Thalles Campagnani
+
+title: PowerVR Rogue BXE-2-32 — Clean-Room Specification
+description: Clean-room firmware specification for the PowerVR Rogue BXE-2-32 GPU (SpacemiT K1)
+url: https://noblobs-docsclean.github.io
+baseurl: "/Imagination_BXE-2-32"
+
+remote_theme: just-the-docs/just-the-docs
+
+plugins:
+  - jekyll-remote-theme
+  - jekyll-relative-links
+
+relative_links:
+  enabled: true
+  collections: false
+
+search_enabled: true
+heading_anchors: true
+color_scheme: light
+
+aux_links:
+  "Documentation Portal":
+    - "https://noblobs-docsclean.github.io/"
+  "GitHub Repository":
+    - "https://github.com/NoBlobs-docsClean/Imagination_BXE-2-32"
+
+aux_links_new_tab: true
+
+footer_content: >-
+  Licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC-BY-SA-4.0</a>.
+  Clean-room firmware specification for the PowerVR Rogue BXE-2-32 GPU (SpacemiT K1).
+
+# Order of the navigation menu. Titles come from the first heading of each
+# document, which must be the first line of the file. A document that is not
+# listed here appears at the end of the menu.
+defaults:
+  - scope: { path: "README.md" }
+    values: { nav_order: 0 }
+  - scope: { path: "clean-room-process.md" }
+    values: { nav_order: 1 }
+  - scope: { path: "overview.md" }
+    values: { nav_order: 2 }
+  - scope: { path: "open-vs-closed.md" }
+    values: { nav_order: 3 }
+  - scope: { path: "execution-environment.md" }
+    values: { nav_order: 4 }
+  - scope: { path: "memory-model.md" }
+    values: { nav_order: 5 }
+  - scope: { path: "host-interface.md" }
+    values: { nav_order: 6 }
+  - scope: { path: "data-structures.md" }
+    values: { nav_order: 7 }
+  - scope: { path: "kernel-ccb.md" }
+    values: { nav_order: 8 }
+  - scope: { path: "firmware-ccb.md" }
+    values: { nav_order: 9 }
+  - scope: { path: "client-ccb.md" }
+    values: { nav_order: 10 }
+  - scope: { path: "command-structs.md" }
+    values: { nav_order: 11 }
+  - scope: { path: "scheduler.md" }
+    values: { nav_order: 12 }
+  - scope: { path: "data-masters.md" }
+    values: { nav_order: 13 }
+  - scope: { path: "kick-geometry-ta.md" }
+    values: { nav_order: 14 }
+  - scope: { path: "kick-compute-and-3d.md" }
+    values: { nav_order: 15 }
+  - scope: { path: "partial-render-spm.md" }
+    values: { nav_order: 16 }
+  - scope: { path: "power-management.md" }
+    values: { nav_order: 17 }
+  - scope: { path: "hardware-recovery.md" }
+    values: { nav_order: 18 }
+  - scope: { path: "observed-sequences.md" }
+    values: { nav_order: 19 }
+  - scope: { path: "registers.md" }
+    values: { nav_order: 20 }
+  - scope: { path: "hwperf-trace.md" }
+    values: { nav_order: 21 }
+  - scope: { path: "trace-ids.md" }
+    values: { nav_order: 22 }
+  - scope: { path: "boot-gpu-init.md" }
+    values: { nav_order: 23 }
+  - scope: { path: "glossary.md" }
+    values: { nav_order: 24 }
+  - scope: { path: "input-attachment-dump.md" }
+    values: { nav_order: 25 }
+  - scope: { path: "board-testing-oracle.md" }
+    values: { nav_order: 26 }
+  - scope: { path: "vkfwtest-results.md" }
+    values: { nav_order: 27 }
+  - scope: { path: "f16sop.md" }
+    values: { nav_order: 28 }
+  - scope: { path: "framebuffer-compression.md" }
+    values: { nav_order: 29 }
