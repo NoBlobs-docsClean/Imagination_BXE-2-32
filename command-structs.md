@@ -1,7 +1,7 @@
-# Kick command structures
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Kick command structures
 
 The work payloads the host builds in the Client CCB and the firmware reads on dispatch
 ([client-ccb](client-ccb.md)). The **authoritative** definitions of these structures are

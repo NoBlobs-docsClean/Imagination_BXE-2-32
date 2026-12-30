@@ -1,7 +1,7 @@
-# GPU registers used by the firmware
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# GPU registers used by the firmware
 
 GPU control registers that the firmware accesses. Names, offsets and field names follow the
 public definitions in `pvr_rogue_cr_defs.h` (upstream `drm/imagination`), as `ROGUE_CR_*`.

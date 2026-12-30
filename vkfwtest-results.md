@@ -1,7 +1,7 @@
-# `vkfwtest` Reference & Baseline Results
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# `vkfwtest` Reference & Baseline Results
 
 This document records reproducible reference runs of the clean-room Vulkan test suite
 `vkfwtest` on the **Banana Pi F3 (SpacemiT K1, PowerVR B-Series BXE-2-32 MC1)** across

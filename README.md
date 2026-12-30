@@ -1,7 +1,7 @@
-# Clean-room specification — Rogue BXE-2-32 GPU firmware (SpacemiT K1)
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Clean-room specification — Rogue BXE-2-32 GPU firmware (SpacemiT K1)
 
 This tree is the **functional clean-room specification** of the firmware that runs on the
 internal microcontroller of the **PowerVR Rogue BXE-2-32** GPU (BVNC `36.29.52.182`) used in
@@ -100,6 +100,8 @@ Read **[1] Clean-room process** first. In short:
     USC: every field, source selectors, rounding, special values and speed, measured on the K1.
 29. [Framebuffer compression](framebuffer-compression.md) — where the headers and the data are, their
     format, mip levels, supported formats, limits and time, measured on the K1.
+30. [Capabilities for OpenGL 4.6 and ES 3.2](gl-capabilities.md) — geometry shaders, tessellation, work-groups, images of
+    16384 pixels, transform feedback, 64 bits, texel buffers and viewports (Q63 to Q72), measured on the K1.
 
 ---
 

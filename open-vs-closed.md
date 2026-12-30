@@ -1,7 +1,7 @@
-# Open vs. closed — sources and corroboration
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Open vs. closed — sources and corroboration
 
 There are **two variants** of the firmware for the **same MIPS MCU** and the **same BVNC
 `36.29.52.182`**:

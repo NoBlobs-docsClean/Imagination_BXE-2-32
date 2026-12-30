@@ -1,7 +1,7 @@
-# Firmware overview
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Firmware overview
 
 ## What it is
 
@@ -33,6 +33,8 @@ the shared-memory contract (see [host-interface](host-interface.md)).
     numbering. Out of scope (see [open-vs-closed](open-vs-closed.md)).
 
 ### Features that the GPU does not have (answers Q60, Q61)
+
+Tessellation, viewports, work-groups and the other limits for OpenGL are in [gl-capabilities.md](gl-capabilities.md).
 
 **BC textures (S3TC, RGTC, BPTC): none (O).** The format codes 44 to 53 of the texture state (`UBC1` to `UBC7`, `SBC4` to `SBC6`) were tried with blocks of known
 colours. None is decoded. ETC2 in the same test is correct.

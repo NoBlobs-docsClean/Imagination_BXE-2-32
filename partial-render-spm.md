@@ -1,7 +1,7 @@
-# Partial render and out-of-memory handling (SPM)
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Partial render and out-of-memory handling (SPM)
 
 Geometry consumes **Parameter Buffer (PB)** pages from a **freelist**
 (`rogue_fwif_freelist`). When the freelist runs out in the middle of geometry, the PM
@@ -327,3 +327,28 @@ After a hardware recovery that corrupted freelists, the firmware sends FWCCB
      `CLEANUP_BUSY`;
    - else (`on_demand == 0 || state == 0`) → flush D-cache over the `prbuffer` struct and
      return `CMD_EXECUTED` (`CLEANUP_8`).
+
+## Time to answer an out-of-memory event (O)
+
+When a geometry shader runs, vertices are lost if the buffer grows too slowly. Plain geometry waits 2 to 3 ms with no error.
+
+| Firmware | From the event to the resume |
+|---|---|
+| original v1.1 | 21 to 25 µs |
+| free v1.2 | 59 to 202 µs |
+
+With the default number of vertex tasks, 159 to 400 µs more made every run of 24 wrong. With **4 vertex tasks** there is more room; extra time added to each event, runs that were exact:
+
+| Extra time | Exact |
+|---|---|
+| 60 µs | 8 of 8 |
+| 120 µs | 8 of 8 |
+| 240 µs | 6 of 8 |
+
+So use 4 vertex tasks ([gl-capabilities.md](gl-capabilities.md)) and keep this path short. What the original does (**O** in the trace and the registers, **D**):
+
+- it loads a whole growth step of 256 pages into the freelist at once;
+- it cleans the geometry and fragment caches before each request to the host;
+- it writes `0x0328 = 1` to resume.
+
+None of these changes alone was enough in the free firmware on this GPU.

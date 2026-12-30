@@ -1,7 +1,7 @@
-# Clean-room process
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Clean-room process
 
 This document defines how the reimplementation must be carried out to keep the clean-room
 separation.

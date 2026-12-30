@@ -1,7 +1,7 @@
-# GPU bring-up and boot register sequence
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# GPU bring-up and boot register sequence
 
 This document specifies the **GPU-side register programming** the firmware must perform at
 boot (cold boot and warm boot) before the first kick, and how GPU events are routed to the
@@ -61,7 +61,7 @@ where a poll is shown.
 
    - `0x0600`/`0x0604` have the public layout of `PDS_CTRL` (Mesa `cr.xml`; that the name belongs to this address is an *inference*): the highest
      number of geometry (bits 15:8), fragment (23:16) and compute tasks (31:24), and `sm_overlap_enable` (bit 55). With 0 in a field, the
-     jobs of that kind hang.
+     jobs of that kind hang. For geometry shaders use 4 in the geometry field (`0x403F0400`): see [gl-capabilities.md](gl-capabilities.md).
    - `0x0658` is the limit of temporary registers of a task: see
      [kick-compute-and-3d](kick-compute-and-3d.md#temporary-registers-of-a-fragment-task-answers-q53). `0x06C0` limits compute.
    - Without `0x0608`, `0x0630`, `0x0648`, `0x0720`, `0x0660` or `0x0670`, no render works. `0x0720` also worked with 7, and failed with 14 and 16.

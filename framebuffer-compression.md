@@ -1,7 +1,7 @@
-# Framebuffer compression — memory layout and use
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Framebuffer compression — memory layout and use
 
 The PBE can compress the colour that it writes, and the texture unit can read it back. Mesa has the bits that turn it on,
 but not the layout in memory. This page gives the layout.

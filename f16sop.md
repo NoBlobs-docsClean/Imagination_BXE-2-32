@@ -1,7 +1,7 @@
-# `F16SOP` — encoding and behaviour
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# `F16SOP` — encoding and behaviour
 
 `F16SOP` computes two (or four) 16-bit sums of products in one instruction. Its meaning is public, but
 its binary encoding is not in Mesa. This page gives the encoding.

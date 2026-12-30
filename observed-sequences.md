@@ -1,7 +1,7 @@
-# Observed sequences (behaviour reference)
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Observed sequences (behaviour reference)
 
 This document collects firmware behaviour sequences. They serve the clean team as an
 **acceptance reference**: the reimplementation must produce equivalent sequences. Quoted

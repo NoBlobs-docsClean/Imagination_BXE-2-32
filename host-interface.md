@@ -1,7 +1,7 @@
-# Host ↔ firmware interface
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Host ↔ firmware interface
 
 The host↔firmware contract is a binary ABI in shared memory between the host driver and
 the firmware, addressed by the firmware through the `0xC0xxxxxx` window. This page covers

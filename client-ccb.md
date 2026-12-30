@@ -1,7 +1,7 @@
-# Client CCB and command dispatch
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Client CCB and command dispatch
 
 The **Client CCB** (cCCB) is the **per-context** work ring: the host queues the context's
 render/compute commands here (geometry, fragment, transfer, compute), plus auxiliary

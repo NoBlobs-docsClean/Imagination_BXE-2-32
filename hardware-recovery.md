@@ -1,7 +1,7 @@
-# Hardware recovery (HWR)
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Hardware recovery (HWR)
 
 HWR (*hardware recovery*) detects a hung or faulting GPU and recovers it without bringing
 down the firmware or the host.

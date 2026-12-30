@@ -1,7 +1,7 @@
-# Board testing and acceptance oracle (SpacemiT K1)
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Board testing and acceptance oracle (SpacemiT K1)
 
 This guide describes how the clean team can validate a from-scratch firmware image on the
 **Banana Pi F3 (SpacemiT K1)** running the upstream mainline Linux `powervr` driver and

@@ -1,7 +1,7 @@
-# Data master kicks
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Data master kicks
 
 A **kick** programs the GPU registers to start a unit of work and starts the unit. Each
 task type has its kick, triggered by dispatch ([client-ccb](client-ccb.md)). This page

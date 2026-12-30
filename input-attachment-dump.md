@@ -1,7 +1,7 @@
-# Register dump: input-attachment render (answers Q16m item 1, O)
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Register dump: input-attachment render (answers Q16m item 1, O)
 
 Black-box register values of the open v1.1 image during
 `dEQP-VK.renderpasses.renderpass1.suballocation.formats.d32_sfloat.input.clear.dont_care.draw`

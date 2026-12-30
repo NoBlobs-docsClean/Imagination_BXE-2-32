@@ -1,7 +1,7 @@
-# Geometry (TA) kick — registers and ordering dependencies
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Geometry (TA) kick — registers and ordering dependencies
 
 Details the **geometry kick** (DM 2/6) at register level: **which registers must be
 programmed**, **with what data**, and **which ordering dependencies are mandatory**. These
@@ -944,7 +944,7 @@ two separates the values that depend on the target size from the constant ones:
 | `0x0C70` | `3` | same | constant |
 | `0x0C78` | `0x88` | same | boot default (`boot-gpu-init.md` step 9) |
 | `0x0C90`/`0x0C94` | `0x3089_705F` ×2 | same | boot default (`boot-gpu-init.md` step 9) |
-| `0x4098` (8-bit) | `0` | same | `cmd_geom.pds_ctrl` (byte at `cmd_geom + 0x6C`) (**D**) |
+| `0x4098` (8-bit) | `0` | same | `cmd_geom.view_idx` (`+0x44` in the command, `+0x6C` from the header of the cCCB) (**D**, **P** for the name). Earlier versions said `pds_ctrl`: that was wrong. Copy the field; don't write a constant 0 |
 | `0x0CA0` | `0x10` | same | constant |
 | `0x0CE0` | `1` | same | constant |
 | `0x0D00` | `0x3F` | 0…`0x3F`, varying | hardware status that changes during the job, not configuration |

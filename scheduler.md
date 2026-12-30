@@ -1,7 +1,7 @@
-# Scheduler and data masters
-
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 <!-- Copyright (C) 2026 Thalles Campagnani -->
+
+# Scheduler and data masters
 
 The scheduler decides **which context runs on which data master (DM), and when**. It is
 driven by interrupts (see [execution-environment](execution-environment.md)): the BG task
